@@ -12,7 +12,14 @@ const app = express();
 app.use(helmet());
 app.use(
   cors({
-    origin: env.clientOrigin,
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      if (env.clientOrigins.includes(normalized)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   })
 );
@@ -21,6 +28,14 @@ app.use(express.json({ limit: '1mb' }));
 if (env.nodeEnv !== 'test') {
   app.use(morgan('dev'));
 }
+
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'EduTrack Student Management API',
+    health: '/api/health',
+  });
+});
 
 app.use('/api', apiRouter);
 app.use(notFound);

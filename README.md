@@ -12,7 +12,7 @@ Full-stack Student Management System built with **React**, **Node.js + Express**
 ## Setup Instructions
 
 ### 1. Configure Environment
-Update `server/.env` with your MySQL credentials:
+Update `backend/.env` with your MySQL credentials:
 ```env
 PORT=5000
 DB_HOST=127.0.0.1
@@ -25,17 +25,17 @@ CLIENT_ORIGIN=http://localhost:5173
 
 ### 2. Install Dependencies
 ```bash
-cd server
+cd backend
 npm install
 
-cd ../client
+cd ../frontend
 npm install
 ```
 
 ### 3. Initialize MySQL Database
 Run the automated initializer (creates database, `students` table, and sample records):
 ```bash
-cd server
+cd backend
 npm run db:init
 ```
 Or run `database/schema.sql` and `database/seed.sql` directly in MySQL Workbench / CLI.
@@ -43,12 +43,12 @@ Or run `database/schema.sql` and `database/seed.sql` directly in MySQL Workbench
 ### 4. Start Development Servers
 Terminal 1 (Backend - `http://localhost:5000`):
 ```bash
-cd server
+cd backend
 npm run dev
 ```
 
 Terminal 2 (Frontend - `http://localhost:5173`):
 ```bash
-cd client
+cd frontend
 npm run dev
 ```
