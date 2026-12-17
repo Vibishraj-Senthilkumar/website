@@ -13,12 +13,31 @@ const clientOrigins = rawOrigins
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
-export const env = {
-  port: Number(process.env.PORT) || 5000,
-  nodeEnv: process.env.NODE_ENV || 'development',
-  clientOrigin: clientOrigins[0] || 'http://localhost:5173',
-  clientOrigins,
-  db: {
+function parseDbConfig() {
+  const connectionUrl = process.env.DATABASE_URL || process.env.MYSQL_URL;
+  if (connectionUrl) {
+    const parsed = new URL(connectionUrl);
+    const sslMode = (parsed.searchParams.get('ssl-mode') || '').toUpperCase();
+    const sslParam = parsed.searchParams.get('ssl');
+    const urlRequestsSsl =
+      sslParam === 'true' ||
+      sslParam === '1' ||
+      sslMode === 'REQUIRED' ||
+      sslMode === 'VERIFY_CA' ||
+      sslMode === 'VERIFY_IDENTITY';
+
+    return {
+      host: parsed.hostname || '127.0.0.1',
+      port: Number(parsed.port) || 3306,
+      user: decodeURIComponent(parsed.username || 'root'),
+      password: decodeURIComponent(parsed.password || ''),
+      database: parsed.pathname.replace(/^\/+/, '') || 'student_management',
+      ssl: process.env.DB_SSL === 'true' || urlRequestsSsl,
+      sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+    };
+  }
+
+  return {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER || 'root',
@@ -26,5 +45,13 @@ export const env = {
     database: process.env.DB_NAME || 'student_management',
     ssl: process.env.DB_SSL === 'true',
     sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
-  },
+  };
+}
+
+export const env = {
+  port: Number(process.env.PORT) || 5000,
+  nodeEnv: process.env.NODE_ENV || 'development',
+  clientOrigin: clientOrigins[0] || 'http://localhost:5173',
+  clientOrigins,
+  db: parseDbConfig(),
 };
