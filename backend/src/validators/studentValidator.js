@@ -33,15 +33,29 @@ const optionalNullableString = (maxLength, pattern, patternMessage) =>
       .optional()
   );
 
+function parseUtcCalendarDate(dateString) {
+  if (!DATE_REGEX.test(dateString)) return null;
+  const [year, month, day] = dateString.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
 const optionalNullableDate = z.preprocess(
   (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
   z
     .string()
     .regex(DATE_REGEX, 'Date must be in YYYY-MM-DD format')
     .refine((val) => {
-      const parsed = new Date(`${val}T00:00:00Z`);
-      return !Number.isNaN(parsed.getTime()) && parsed <= new Date();
-    }, 'Date cannot be in the future')
+      const parsed = parseUtcCalendarDate(val);
+      return parsed !== null && parsed <= new Date();
+    }, 'Date cannot be in the future and must be a valid calendar date')
     .nullable()
     .optional()
 );
@@ -106,7 +120,7 @@ export const studentPayloadSchema = z.object({
   enrollment_date: z
     .string({ required_error: 'Enrollment date is required' })
     .regex(DATE_REGEX, 'Enrollment date must be in YYYY-MM-DD format')
-    .refine((val) => !Number.isNaN(new Date(`${val}T00:00:00Z`).getTime()), {
+    .refine((val) => parseUtcCalendarDate(val) !== null, {
       message: 'Invalid enrollment date',
     }),
 });

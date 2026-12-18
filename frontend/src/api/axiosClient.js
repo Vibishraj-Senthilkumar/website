@@ -1,11 +1,28 @@
 import axios from 'axios';
 
+function resolveApiBaseUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === '' || parsed.pathname === '/') {
+      return `${trimmed}/api`;
+    }
+  } catch {
+    // Relative base URL such as '/api'
+  }
+
+  return trimmed;
+}
+
 const axiosClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  // Allow enough time for Render free-tier and Neon cold starts on the first request.
+  timeout: 45000,
 });
 
 axiosClient.interceptors.response.use(

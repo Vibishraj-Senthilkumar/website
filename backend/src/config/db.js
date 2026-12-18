@@ -12,15 +12,38 @@ export function buildPgSslConfig() {
     : false;
 }
 
+export function buildPgClientConfig(overrides = {}) {
+  const ssl = buildPgSslConfig();
+
+  if (env.db.connectionString && !overrides.database) {
+    return {
+      connectionString: env.db.connectionString,
+      ssl,
+      ...overrides,
+    };
+  }
+
+  return {
+    host: env.db.host,
+    port: env.db.port,
+    user: env.db.user,
+    password: env.db.password,
+    database: overrides.database || env.db.database,
+    ssl,
+    ...overrides,
+  };
+}
+
 export const pool = new Pool({
-  host: env.db.host,
-  port: env.db.port,
-  user: env.db.user,
-  password: env.db.password,
-  database: env.db.database,
-  ssl: buildPgSslConfig(),
+  ...buildPgClientConfig(),
   max: 10,
   idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+});
+
+// Prevent process crashes when serverless PostgreSQL (e.g. Neon) closes idle connections.
+pool.on('error', (err) => {
+  console.error('Unexpected PostgreSQL pool error:', err.message);
 });
 
 /**
@@ -34,4 +57,8 @@ export async function checkDbConnection() {
   } finally {
     client.release();
   }
+}
+
+export async function closeDbPool() {
+  await pool.end();
 }

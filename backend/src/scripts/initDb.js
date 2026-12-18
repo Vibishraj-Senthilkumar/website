@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { env } from '../config/env.js';
-import { buildPgSslConfig } from '../config/db.js';
+import { buildPgClientConfig } from '../config/db.js';
 
 const { Client } = pg;
 
@@ -20,18 +20,12 @@ async function initDatabase() {
 
   const schemaSql = await fs.readFile(schemaPath, 'utf8');
   const seedSql = await fs.readFile(seedPath, 'utf8');
-  const ssl = buildPgSslConfig();
 
   // Attempt creating the configured database if privileges allow (local/admin).
-  // Managed cloud PostgreSQL providers often pre-create DB_NAME and disallow CREATE DATABASE.
-  const adminClient = new Client({
-    host: env.db.host,
-    port: env.db.port,
-    user: env.db.user,
-    password: env.db.password,
-    database: env.db.maintenanceDatabase,
-    ssl,
-  });
+  // Managed cloud PostgreSQL providers (such as Neon) pre-create the database and disallow CREATE DATABASE.
+  const adminClient = new Client(
+    buildPgClientConfig({ database: env.db.maintenanceDatabase })
+  );
 
   try {
     await adminClient.connect();
@@ -51,14 +45,7 @@ async function initDatabase() {
     await adminClient.end().catch(() => {});
   }
 
-  const client = new Client({
-    host: env.db.host,
-    port: env.db.port,
-    user: env.db.user,
-    password: env.db.password,
-    database: env.db.database,
-    ssl,
-  });
+  const client = new Client(buildPgClientConfig());
 
   await client.connect();
   try {

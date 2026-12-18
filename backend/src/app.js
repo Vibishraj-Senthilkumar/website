@@ -6,8 +6,21 @@ import { env } from './config/env.js';
 import apiRouter from './routes/index.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { AppError } from './middleware/validate.js';
+
+function isOriginAllowed(origin, allowedPatterns) {
+  return allowedPatterns.some((pattern) => {
+    if (pattern === '*' || pattern === origin) return true;
+    if (!pattern.includes('*')) return false;
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+');
+    return new RegExp(`^${escaped}$`, 'i').test(origin);
+  });
+}
 
 const app = express();
+
+// Render terminates TLS at its reverse proxy and forwards client headers.
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(
@@ -15,10 +28,10 @@ app.use(
     origin(origin, callback) {
       if (!origin) return callback(null, true);
       const normalized = origin.replace(/\/+$/, '');
-      if (env.clientOrigins.includes(normalized)) {
+      if (isOriginAllowed(normalized, env.clientOrigins)) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
+      return callback(new AppError(`CORS blocked for origin: ${origin}`, 403));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   })
