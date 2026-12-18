@@ -1,8 +1,13 @@
 import axios from 'axios';
 
+const PRODUCTION_API_BASE_URL =
+  'https://student-mangament-system-backend.onrender.com/api';
+
 function resolveApiBaseUrl(rawUrl) {
   const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
-  if (!trimmed) return '/api';
+  if (!trimmed) {
+    return import.meta.env.PROD ? PRODUCTION_API_BASE_URL : '/api';
+  }
 
   try {
     const parsed = new URL(trimmed);
