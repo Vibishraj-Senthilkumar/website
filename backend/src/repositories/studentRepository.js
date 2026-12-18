@@ -13,26 +13,32 @@ const SORT_COLUMN_MAP = {
   created_at: 'created_at',
 };
 
+const STUDENT_COLUMNS = `
+  id, student_number, first_name, last_name, email, phone,
+  date_of_birth, gender, department, year_level, gpa, status,
+  address, enrollment_date, created_at, updated_at
+`;
+
 function buildWhereClause({ search, status, department }) {
   const conditions = [];
   const params = [];
 
   if (search) {
-    const like = `%${search}%`;
+    params.push(`%${search}%`);
+    const p = `$${params.length}`;
     conditions.push(
-      "(student_number LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR CONCAT(first_name, ' ', last_name) LIKE ?)"
+      `(student_number ILIKE ${p} OR first_name ILIKE ${p} OR last_name ILIKE ${p} OR (first_name || ' ' || last_name) ILIKE ${p})`
     );
-    params.push(like, like, like, like);
   }
 
   if (status) {
-    conditions.push('status = ?');
     params.push(status);
+    conditions.push(`status = $${params.length}`);
   }
 
   if (department) {
-    conditions.push('department = ?');
     params.push(department);
+    conditions.push(`department = $${params.length}`);
   }
 
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -46,40 +52,41 @@ export const studentRepository = {
     const orderDirection = sortOrder === 'asc' ? 'ASC' : 'DESC';
     const offset = (page - 1) * limit;
 
-    const countSql = `SELECT COUNT(*) AS total FROM students ${whereSql}`;
-    const [countRows] = await pool.query(countSql, params);
-    const total = Number(countRows[0]?.total || 0);
+    const countSql = `SELECT COUNT(*)::int AS total FROM students ${whereSql}`;
+    const countResult = await pool.query(countSql, params);
+    const total = Number(countResult.rows[0]?.total || 0);
+
+    const limitParam = `$${params.length + 1}`;
+    const offsetParam = `$${params.length + 2}`;
 
     const dataSql = `
-      SELECT
-        id, student_number, first_name, last_name, email, phone,
-        date_of_birth, gender, department, year_level, gpa, status,
-        address, enrollment_date, created_at, updated_at
+      SELECT ${STUDENT_COLUMNS}
       FROM students
       ${whereSql}
-      ORDER BY ${sortColumn} ${orderDirection}, id DESC
-      LIMIT ? OFFSET ?
+      ORDER BY ${sortColumn} ${orderDirection} NULLS LAST, id DESC
+      LIMIT ${limitParam} OFFSET ${offsetParam}
     `;
 
-    const [rows] = await pool.query(dataSql, [...params, Number(limit), Number(offset)]);
+    const dataResult = await pool.query(dataSql, [
+      ...params,
+      Number(limit),
+      Number(offset),
+    ]);
 
     return {
-      rows,
+      rows: dataResult.rows,
       total,
     };
   },
 
   async findById(id) {
-    const [rows] = await pool.query(
-      `SELECT
-        id, student_number, first_name, last_name, email, phone,
-        date_of_birth, gender, department, year_level, gpa, status,
-        address, enrollment_date, created_at, updated_at
-      FROM students
-      WHERE id = ?`,
+    const result = await pool.query(
+      `SELECT ${STUDENT_COLUMNS}
+       FROM students
+       WHERE id = $1`,
       [id]
     );
-    return rows[0] || null;
+    return result.rows[0] || null;
   },
 
   async findConflicts({ student_number, email, excludeId = null }) {
@@ -87,24 +94,25 @@ export const studentRepository = {
     let sql = `
       SELECT id, student_number, email
       FROM students
-      WHERE (student_number = ? OR email = ?)
+      WHERE (LOWER(student_number) = LOWER($1) OR LOWER(email) = LOWER($2))
     `;
     if (excludeId !== null) {
-      sql += ' AND id != ?';
       params.push(excludeId);
+      sql += ` AND id <> $${params.length}`;
     }
 
-    const [rows] = await pool.query(sql, params);
-    return rows;
+    const result = await pool.query(sql, params);
+    return result.rows;
   },
 
   async create(data) {
-    const [result] = await pool.query(
+    const result = await pool.query(
       `INSERT INTO students (
         student_number, first_name, last_name, email, phone,
         date_of_birth, gender, department, year_level, gpa,
         status, address, enrollment_date
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING ${STUDENT_COLUMNS}`,
       [
         data.student_number,
         data.first_name,
@@ -122,26 +130,27 @@ export const studentRepository = {
       ]
     );
 
-    return this.findById(result.insertId);
+    return result.rows[0];
   },
 
   async update(id, data) {
-    await pool.query(
+    const result = await pool.query(
       `UPDATE students SET
-        student_number = ?,
-        first_name = ?,
-        last_name = ?,
-        email = ?,
-        phone = ?,
-        date_of_birth = ?,
-        gender = ?,
-        department = ?,
-        year_level = ?,
-        gpa = ?,
-        status = ?,
-        address = ?,
-        enrollment_date = ?
-      WHERE id = ?`,
+        student_number = $1,
+        first_name = $2,
+        last_name = $3,
+        email = $4,
+        phone = $5,
+        date_of_birth = $6,
+        gender = $7,
+        department = $8,
+        year_level = $9,
+        gpa = $10,
+        status = $11,
+        address = $12,
+        enrollment_date = $13
+      WHERE id = $14
+      RETURNING ${STUDENT_COLUMNS}`,
       [
         data.student_number,
         data.first_name,
@@ -160,33 +169,33 @@ export const studentRepository = {
       ]
     );
 
-    return this.findById(id);
+    return result.rows[0] || null;
   },
 
   async remove(id) {
-    const [result] = await pool.query('DELETE FROM students WHERE id = ?', [id]);
-    return result.affectedRows > 0;
+    const result = await pool.query('DELETE FROM students WHERE id = $1', [id]);
+    return result.rowCount > 0;
   },
 
   async getStats() {
-    const [summaryRows] = await pool.query(`
+    const summaryResult = await pool.query(`
       SELECT
-        COUNT(*) AS total,
-        SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END) AS active,
-        SUM(CASE WHEN status = 'Inactive' THEN 1 ELSE 0 END) AS inactive,
-        SUM(CASE WHEN status = 'Graduated' THEN 1 ELSE 0 END) AS graduated,
-        SUM(CASE WHEN status = 'Suspended' THEN 1 ELSE 0 END) AS suspended,
-        COUNT(DISTINCT department) AS total_departments
+        COUNT(*)::int AS total,
+        COALESCE(SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END), 0)::int AS active,
+        COALESCE(SUM(CASE WHEN status = 'Inactive' THEN 1 ELSE 0 END), 0)::int AS inactive,
+        COALESCE(SUM(CASE WHEN status = 'Graduated' THEN 1 ELSE 0 END), 0)::int AS graduated,
+        COALESCE(SUM(CASE WHEN status = 'Suspended' THEN 1 ELSE 0 END), 0)::int AS suspended,
+        COUNT(DISTINCT department)::int AS total_departments
       FROM students
     `);
 
-    const [deptRows] = await pool.query(`
+    const deptResult = await pool.query(`
       SELECT DISTINCT department
       FROM students
       ORDER BY department ASC
     `);
 
-    const summary = summaryRows[0] || {};
+    const summary = summaryResult.rows[0] || {};
     return {
       total: Number(summary.total || 0),
       active: Number(summary.active || 0),
@@ -194,7 +203,7 @@ export const studentRepository = {
       graduated: Number(summary.graduated || 0),
       suspended: Number(summary.suspended || 0),
       totalDepartments: Number(summary.total_departments || 0),
-      departments: deptRows.map((row) => row.department),
+      departments: deptResult.rows.map((row) => row.department),
     };
   },
 };

@@ -14,35 +14,42 @@ const clientOrigins = rawOrigins
   .filter(Boolean);
 
 function parseDbConfig() {
-  const connectionUrl = process.env.DATABASE_URL || process.env.MYSQL_URL;
+  const connectionUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (connectionUrl) {
     const parsed = new URL(connectionUrl);
-    const sslMode = (parsed.searchParams.get('ssl-mode') || '').toUpperCase();
+    const sslMode = (
+      parsed.searchParams.get('sslmode') ||
+      parsed.searchParams.get('ssl-mode') ||
+      ''
+    ).toLowerCase();
     const sslParam = parsed.searchParams.get('ssl');
     const urlRequestsSsl =
       sslParam === 'true' ||
       sslParam === '1' ||
-      sslMode === 'REQUIRED' ||
-      sslMode === 'VERIFY_CA' ||
-      sslMode === 'VERIFY_IDENTITY';
+      ['require', 'verify-ca', 'verify-full', 'no-verify'].includes(sslMode);
+
+    const urlDisablesVerify = sslMode === 'no-verify';
 
     return {
       host: parsed.hostname || '127.0.0.1',
-      port: Number(parsed.port) || 3306,
-      user: decodeURIComponent(parsed.username || 'root'),
+      port: Number(parsed.port) || 5432,
+      user: decodeURIComponent(parsed.username || 'postgres'),
       password: decodeURIComponent(parsed.password || ''),
       database: parsed.pathname.replace(/^\/+/, '') || 'student_management',
+      maintenanceDatabase: process.env.DB_MAINTENANCE_NAME || 'postgres',
       ssl: process.env.DB_SSL === 'true' || urlRequestsSsl,
-      sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+      sslRejectUnauthorized:
+        process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' && !urlDisablesVerify,
     };
   }
 
   return {
     host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || 'root',
+    port: Number(process.env.DB_PORT) || 5432,
+    user: process.env.DB_USER || 'postgres',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'student_management',
+    maintenanceDatabase: process.env.DB_MAINTENANCE_NAME || 'postgres',
     ssl: process.env.DB_SSL === 'true',
     sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
   };

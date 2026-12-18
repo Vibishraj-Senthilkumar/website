@@ -1,5 +1,4 @@
--- Sample Seed Data for Student Management System
-USE student_management;
+-- Sample Seed Data for Student Management System (PostgreSQL)
 
 INSERT INTO students (
   student_number, first_name, last_name, email, phone, date_of_birth,
@@ -17,6 +16,6 @@ INSERT INTO students (
   ('STU-2026-010', 'Hannah', 'Nguyen', 'hannah.nguyen@university.edu', '+1-555-0110', '2002-08-17', 'Female', 'Computer Science', 4, 3.88, 'Graduated', '312 Aspen Ave, Raleigh, NC', '2022-08-22'),
   ('STU-2026-011', 'Oliver', 'Wright', 'oliver.wright@university.edu', '+1-555-0111', '2006-04-09', 'Male', 'Data Science', 1, 3.52, 'Active', '150 Cypress St, Phoenix, AZ', '2026-08-24'),
   ('STU-2026-012', 'Chloe', 'Bennett', 'chloe.bennett@university.edu', '+1-555-0112', '2005-10-27', 'Female', 'Information Systems', 2, 3.67, 'Active', '820 Magnolia Blvd, Nashville, TN', '2025-08-20')
-ON DUPLICATE KEY UPDATE
-  first_name = VALUES(first_name),
-  last_name = VALUES(last_name);
+ON CONFLICT (student_number) DO UPDATE SET
+  first_name = EXCLUDED.first_name,
+  last_name = EXCLUDED.last_name;

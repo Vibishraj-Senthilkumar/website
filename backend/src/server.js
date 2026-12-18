@@ -6,11 +6,11 @@ async function startServer() {
   try {
     await checkDbConnection();
     console.log(
-      `Connected to MySQL (${env.db.host}:${env.db.port}/${env.db.database})`
+      `Connected to PostgreSQL (${env.db.host}:${env.db.port}/${env.db.database})`
     );
   } catch (error) {
     console.warn(
-      `Warning: MySQL connection check failed (${error.message}). Server will still start, but DB endpoints will return 503 until MySQL is available.`
+      `Warning: PostgreSQL connection check failed (${error.message}). Server will still start, but DB endpoints will return 503 until PostgreSQL is available.`
     );
   }
 

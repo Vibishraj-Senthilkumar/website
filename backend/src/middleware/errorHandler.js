@@ -2,7 +2,7 @@ import { AppError } from './validate.js';
 import { env } from '../config/env.js';
 
 /**
- * Centralized Express error handler mapping application and MySQL errors
+ * Centralized Express error handler mapping application and PostgreSQL errors
  * to clean, consistent HTTP JSON responses.
  */
 export function errorHandler(err, _req, res, _next) {
@@ -14,13 +14,18 @@ export function errorHandler(err, _req, res, _next) {
     return res.status(err.statusCode).json(body);
   }
 
-  // MySQL duplicate unique key (student_number or email)
-  if (err?.code === 'ER_DUP_ENTRY') {
-    const message = err.sqlMessage || '';
+  // PostgreSQL unique violation (student_number or email)
+  if (err?.code === '23505') {
+    const constraint = err.constraint || '';
+    const detail = err.detail || '';
     const errors = {};
-    if (message.includes('idx_student_number') || message.includes('student_number')) {
+
+    if (
+      constraint.includes('student_number') ||
+      detail.includes('(student_number)')
+    ) {
       errors.student_number = 'Student number already exists';
-    } else if (message.includes('idx_email') || message.includes('email')) {
+    } else if (constraint.includes('email') || detail.includes('(email)')) {
       errors.email = 'Email address is already registered';
     } else {
       errors.form = 'Duplicate record already exists';
